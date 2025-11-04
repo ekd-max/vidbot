@@ -1,0 +1,7 @@
+{
+  "audio_weight": 0.7,
+  "visual_weight": 0.3,
+  "min_peak_height": 95,
+  "max_resolution": 720,
+  "clip_duration": 25
+}

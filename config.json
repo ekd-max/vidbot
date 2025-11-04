@@ -1,0 +1,28 @@
+{
+  "peak_detection": {
+    "audio_weight": 0.7,
+    "visual_weight": 0.3,
+    "min_peak_height_percentile": 50,
+    "min_peak_distance_ratio": 0.05,
+    "peak_prominence_std_multiplier": 0.2,
+    "smoothing_sigma": 2.0
+  },
+  "video_processing": {
+    "max_resolution": 720,
+    "sample_rate": 30,
+    "target_fps": 30
+  },
+  "clip_creation": {
+    "clip_duration": 30,
+    "tiktok_width": 1080,
+    "tiktok_height": 1920,
+    "video_codec": "libx264",
+    "audio_codec": "aac"
+  },
+  "output": {
+    "default_max_clips": 5,
+    "default_output_dir": "output_clips",
+    "filename_template": "clip_{index}_{start_time}s_to_{end_time}s.mp4"
+  }
+}
+

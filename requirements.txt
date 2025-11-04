@@ -1,0 +1,13 @@
+setuptools>=65.0.0
+wheel
+yt-dlp>=2023.12.30
+opencv-python>=4.8.0
+numpy>=1.21.0
+scipy>=1.9.0
+librosa>=0.10.0
+moviepy>=1.0.3
+matplotlib>=3.5.0
+scikit-learn>=1.2.0
+click>=8.0.0
+tqdm>=4.60.0
+tkinterdnd2>=0.3.0
