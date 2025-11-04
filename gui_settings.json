@@ -1,7 +1,18 @@
 {
-  "audio_weight": 0.7,
-  "visual_weight": 0.3,
-  "min_peak_height": 95,
-  "max_resolution": 720,
-  "clip_duration": 25
+  "max_clips": 3,
+  "output_dir": "output_clips",
+  "audio_weight": 1.0,
+  "visual_weight": 1.0,
+  "min_peak_height": 80,
+  "max_resolution": 1080,
+  "clip_duration": 23,
+  "duration_tolerance": 5.0,
+  "start_padding_seconds": 0.0,
+  "end_padding_seconds": 2.0,
+  "transcription_enabled": true,
+  "min_clip_duration": 12.0,
+  "max_clip_duration": 35.0,
+  "max_merge_gap": 1.8,
+  "model_size": "medium",
+  "compute_type": "int8"
 }

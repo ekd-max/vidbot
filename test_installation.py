@@ -23,7 +23,7 @@ def test_dependencies():
     
     required_packages = [
         'cv2', 'numpy', 'scipy', 'librosa', 'moviepy', 
-        'matplotlib', 'sklearn', 'click', 'tqdm', 'yt_dlp'
+        'matplotlib', 'sklearn', 'click', 'tqdm', 'yt_dlp', 'faster_whisper'
     ]
     
     missing_packages = []

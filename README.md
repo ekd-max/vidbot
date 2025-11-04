@@ -35,6 +35,18 @@ A powerful Python tool that analyzes videos to find peak moments and automatical
 - **Intelligent Combination**: 70% audio + 30% visual scoring
 - **Advanced Signal Processing**: Gaussian smoothing and peak prominence detection
 
+### **🗣️ Transcript-Aware Clips**
+- **Whisper Integration**: Faster-Whisper transcription with word-level timestamps
+- **Sentence Preservation**: Automatically extends clips to include full sentences (12-45s)
+- **Silence Bridging**: Optional VAD padding keeps natural pauses intact
+- **Smart Merging**: Dynamically expands or trims segments around peak moments
+
+### **🧠 AI Highlight Ranking**
+- **LLM-Style Summaries**: Scores consecutive transcript sentences with sentence-transformer embeddings
+- **"Hype" Similarity**: Ranks segments against customizable reference phrases for viral energy
+- **Seamless Boundaries**: Uses transcript timestamps directly for language continuity
+- **Confidence Boosting**: Merges high-text scores with audio/visual peaks for richer clips
+
 ### **📺 Multi-Source Support**
 - **YouTube Integration**: Download and process videos directly from YouTube URLs
 - **Local Files**: Support for MP4, AVI, MOV, MKV, WMV, FLV, WebM formats
@@ -124,7 +136,7 @@ The modern GUI makes video processing incredibly easy with these sections:
 ### **⚙️ Settings Section**
 - **Maximum Clips**: Choose how many clips to create (1-20)
 - **Output Directory**: Where to save your TikTok clips
-- **Advanced Settings**: Fine-tune peak detection parameters
+- **Advanced Settings**: Fine-tune peak detection parameters and transcript alignment (enable/disable, sentence duration bounds)
 
 ### **🚀 Control Buttons**
 - **Process Video**: Start creating clips
@@ -200,11 +212,18 @@ The tool performs comprehensive analysis of both audio and visual features:
 3. **Peak Finding**: Uses scipy's find_peaks with adaptive thresholds
 4. **Filtering**: Removes peaks that are too close together or too weak
 
-### **3. Clip Creation Process**
-1. **Time Window**: Creates 30-second windows centered on peak moments
-2. **TikTok Optimization**: Resizes to 9:16 aspect ratio (1080x1920)
-3. **Video Encoding**: Uses FFmpeg with optimized settings for speed
-4. **Quality Control**: Ensures minimum 10-second content per clip
+### **3. Transcript Summarization Layer**
+1. **Sentence Embeddings**: Encodes each transcript segment with a sentence-transformer model
+2. **Hype Similarity**: Compares embeddings to customizable "hype" reference phrases via cosine similarity
+3. **Window Expansion**: Grows consecutive sentences to meet duration bounds without breaking language flow
+4. **Score Fusion**: Blends summarization confidence with peak scores to prioritize vibrant moments
+
+### **4. Clip Creation Process**
+1. **Sentence Alignment**: Faster-Whisper transcript used to snap start/end to sentence boundaries
+2. **Adaptive Duration**: Merges transcript segments to stay between 12s and 45s while keeping peaks centered
+3. **TikTok Optimization**: Resizes to 9:16 aspect ratio (1080x1920)
+4. **Video Encoding**: Uses FFmpeg with optimized settings for speed
+5. **Quality Control**: Fallback clips guarantee output even on low-variance videos
 
 ## ⚙️ Configuration
 
@@ -214,9 +233,9 @@ The tool performs comprehensive analysis of both audio and visual features:
   "peak_detection": {
     "audio_weight": 0.7,
     "visual_weight": 0.3,
-    "min_peak_height_percentile": 70,
+    "min_peak_height_percentile": 50,
     "min_peak_distance_ratio": 0.05,
-    "peak_prominence_std_multiplier": 0.5,
+    "peak_prominence_std_multiplier": 0.2,
     "smoothing_sigma": 2.0
   },
   "video_processing": {
@@ -229,10 +248,64 @@ The tool performs comprehensive analysis of both audio and visual features:
     "tiktok_width": 1080,
     "tiktok_height": 1920,
     "video_codec": "libx264",
-    "audio_codec": "aac"
+    "audio_codec": "aac",
+    "duration_tolerance": 5.0,
+    "start_padding_seconds": 0.5,
+    "end_padding_seconds": 1.0
+  },
+  "output": {
+    "default_max_clips": 5,
+    "default_output_dir": "output_clips",
+    "filename_template": "clip_{index}_{start_time}s_to_{end_time}s.mp4"
+  },
+  "transcription": {
+    "enabled": true,
+    "model_size": "base",
+    "device": "auto",
+    "compute_type": "int8",
+    "beam_size": 1,
+    "temperature": 0.0,
+    "vad_filter": true,
+    "vad_threshold": 0.5,
+    "vad_min_silence_ms": 500,
+    "vad_speech_pad_ms": 250,
+    "min_clip_duration": 12.0,
+    "max_clip_duration": 45.0,
+    "max_merge_gap": 1.0
+  },
+  "summarization": {
+    "enabled": true,
+    "model_name": "sentence-transformers/all-MiniLM-L6-v2",
+    "reference_phrases": [
+      "unbelievable moment",
+      "incredible play",
+      "huge win",
+      "best part",
+      "this is insane"
+    ],
+    "top_k": 3,
+    "min_clip_duration": null,
+    "max_clip_duration": null,
+    "max_merge_gap": 1.2,
+    "score_boost": 0.15
   }
 }
 ```
+
+- `transcription.enabled`: set to `false` to skip Whisper alignment (clips fall back to peak windows)
+- `min_clip_duration` / `max_clip_duration`: enforce natural-sounding clip lengths
+- `max_merge_gap`: how much silence to bridge (in seconds) when combining adjacent sentences
+- `summarization.reference_phrases`: customize the target "hype" language the embedder searches for
+- `summarization.score_boost`: optional confidence bump to ensure text-ranked clips surface in results
+- `clip_creation.duration_tolerance`: allowable +/- window (seconds) around the target clip length
+- `clip_creation.start_padding_seconds` / `clip_creation.end_padding_seconds`: add soft lead-in/out buffers to avoid abrupt cuts
+- If `summarization.min_clip_duration` / `max_clip_duration` are omitted (`null`), the pipeline automatically uses the clip duration preference and tolerance
+
+#### Clip Length Tips
+
+- Set `clip_creation.clip_duration` to your desired length (e.g., `20` for ~20-second clips)
+- Tighten `clip_creation.duration_tolerance` (e.g., `3`) to keep clips close to the target while allowing sentence-aligned padding
+- Use `end_padding_seconds` (default `1.0`) to soften clip endings without overshooting the target length
 
 ### **GUI Settings (`gui_settings.json`)**
 The GUI automatically saves user preferences including:

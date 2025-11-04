@@ -15,7 +15,7 @@ from typing import Optional, List
 import webbrowser
 
 # Import our video peak detector
-from video_peak_detector import VideoPeakDetector
+from video_peak_detector import VideoPeakDetector, DEFAULT_CONFIG
 
 
 class VideoPeakDetectorGUI:
@@ -36,6 +36,8 @@ class VideoPeakDetectorGUI:
         self.output_dir = tk.StringVar(value="output_clips")
         self.is_processing = False
         self.detector = None
+        self.settings_path = Path("gui_settings.json")
+        self.gui_settings = self.get_default_gui_settings()
         
         # Create GUI
         self.create_widgets()
@@ -157,8 +159,12 @@ class VideoPeakDetectorGUI:
         
         ttk.Button(output_frame, text="Browse", command=self.browse_output_dir).grid(row=0, column=1)
         
-        # Advanced settings button
-        ttk.Button(settings_frame, text="🔧 Advanced Settings", command=self.open_advanced_settings).grid(row=2, column=0, columnspan=2, pady=(15, 0))
+        # Settings actions
+        button_frame = ttk.Frame(settings_frame)
+        button_frame.grid(row=2, column=0, columnspan=2, pady=(15, 0), sticky=tk.W)
+
+        ttk.Button(button_frame, text="🔧 Advanced Settings", command=self.open_advanced_settings).grid(row=0, column=0, sticky=tk.W)
+        ttk.Button(button_frame, text="💾 Save Settings", command=self.save_primary_settings).grid(row=0, column=1, padx=(10, 0), sticky=tk.W)
     
     def create_control_buttons(self, parent, row):
         """Create control buttons."""
@@ -296,8 +302,8 @@ class VideoPeakDetectorGUI:
         """Open advanced settings window."""
         settings_window = tk.Toplevel(self.root)
         settings_window.title("Advanced Settings")
-        settings_window.geometry("500x400")
-        settings_window.resizable(False, False)
+        settings_window.geometry("550x650")
+        settings_window.resizable(True, True)
         
         # Make window modal
         settings_window.transient(self.root)
@@ -309,52 +315,206 @@ class VideoPeakDetectorGUI:
             self.root.winfo_rooty() + 50
         ))
         
+        # Create scrollable frame for settings
+        canvas = tk.Canvas(settings_window)
+        scrollbar = ttk.Scrollbar(settings_window, orient="vertical", command=canvas.yview)
+        scrollable_frame = ttk.Frame(canvas)
+        
+        scrollable_frame.bind(
+            "<Configure>",
+            lambda e: canvas.configure(scrollregion=canvas.bbox("all"))
+        )
+        
+        canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        
         # Create settings content
-        self.create_advanced_settings_content(settings_window)
+        self.create_advanced_settings_content(scrollable_frame)
     
     def create_advanced_settings_content(self, parent):
         """Create advanced settings content."""
+        settings = self.gui_settings or self.get_default_gui_settings()
+
         main_frame = ttk.Frame(parent, padding="20")
         main_frame.pack(fill=tk.BOTH, expand=True)
-        
+
         # Peak Detection Settings
         detection_frame = ttk.LabelFrame(main_frame, text="Peak Detection", padding="10")
         detection_frame.pack(fill=tk.X, pady=(0, 15))
-        
-        # Audio weight
+        detection_frame.columnconfigure(1, weight=1)
+
         ttk.Label(detection_frame, text="Audio Weight:").grid(row=0, column=0, sticky=tk.W, pady=5)
-        self.audio_weight = tk.DoubleVar(value=0.7)
-        ttk.Scale(detection_frame, from_=0.0, to=1.0, variable=self.audio_weight, orient=tk.HORIZONTAL).grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(10, 0))
-        ttk.Label(detection_frame, text="0.7").grid(row=0, column=2, padx=(5, 0))
-        
-        # Visual weight
+        self.audio_weight_var = tk.DoubleVar(value=settings.get("audio_weight", 0.7))
+        ttk.Spinbox(
+            detection_frame,
+            from_=0.0,
+            to=1.0,
+            increment=0.05,
+            textvariable=self.audio_weight_var,
+            width=6,
+            format="%.2f",
+        ).grid(row=0, column=1, sticky=tk.W)
+
         ttk.Label(detection_frame, text="Visual Weight:").grid(row=1, column=0, sticky=tk.W, pady=5)
-        self.visual_weight = tk.DoubleVar(value=0.3)
-        ttk.Scale(detection_frame, from_=0.0, to=1.0, variable=self.visual_weight, orient=tk.HORIZONTAL).grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0))
-        ttk.Label(detection_frame, text="0.3").grid(row=1, column=2, padx=(5, 0))
-        
-        # Min peak height
+        self.visual_weight_var = tk.DoubleVar(value=settings.get("visual_weight", 0.3))
+        ttk.Spinbox(
+            detection_frame,
+            from_=0.0,
+            to=1.0,
+            increment=0.05,
+            textvariable=self.visual_weight_var,
+            width=6,
+            format="%.2f",
+        ).grid(row=1, column=1, sticky=tk.W)
+
         ttk.Label(detection_frame, text="Min Peak Height (%):").grid(row=2, column=0, sticky=tk.W, pady=5)
-        self.min_peak_height = tk.IntVar(value=70)
-        ttk.Scale(detection_frame, from_=50, to=95, variable=self.min_peak_height, orient=tk.HORIZONTAL).grid(row=2, column=1, sticky=(tk.W, tk.E), padx=(10, 0))
-        ttk.Label(detection_frame, text="70%").grid(row=2, column=2, padx=(5, 0))
-        
+        self.min_peak_height_var = tk.IntVar(value=settings.get("min_peak_height", 70))
+        ttk.Spinbox(
+            detection_frame,
+            from_=30,
+            to=95,
+            increment=1,
+            textvariable=self.min_peak_height_var,
+            width=6,
+        ).grid(row=2, column=1, sticky=tk.W)
+
         # Video Processing Settings
         video_frame = ttk.LabelFrame(main_frame, text="Video Processing", padding="10")
         video_frame.pack(fill=tk.X, pady=(0, 15))
-        
-        # Max resolution
+        video_frame.columnconfigure(1, weight=1)
+
         ttk.Label(video_frame, text="Max Resolution:").grid(row=0, column=0, sticky=tk.W, pady=5)
-        self.max_resolution = tk.StringVar(value="720")
-        resolution_combo = ttk.Combobox(video_frame, textvariable=self.max_resolution, values=["480", "720", "1080"], state="readonly")
+        self.max_resolution_var = tk.StringVar(value=str(settings.get("max_resolution", 720)))
+        resolution_combo = ttk.Combobox(
+            video_frame,
+            textvariable=self.max_resolution_var,
+            values=["480", "720", "1080"],
+            state="readonly",
+        )
         resolution_combo.grid(row=0, column=1, sticky=(tk.W, tk.E), padx=(10, 0))
-        
-        # Clip duration
-        ttk.Label(video_frame, text="Clip Duration (seconds):").grid(row=1, column=0, sticky=tk.W, pady=5)
-        self.clip_duration = tk.IntVar(value=30)
-        ttk.Scale(video_frame, from_=15, to=60, variable=self.clip_duration, orient=tk.HORIZONTAL).grid(row=1, column=1, sticky=(tk.W, tk.E), padx=(10, 0))
-        ttk.Label(video_frame, text="30s").grid(row=1, column=2, padx=(5, 0))
-        
+
+        ttk.Label(video_frame, text="Target clip duration (seconds):").grid(row=1, column=0, sticky=tk.W, pady=5)
+        self.clip_duration_var = tk.IntVar(value=settings.get("clip_duration", 30))
+        ttk.Spinbox(
+            video_frame,
+            from_=10,
+            to=90,
+            increment=1,
+            textvariable=self.clip_duration_var,
+            width=6,
+        ).grid(row=1, column=1, sticky=tk.W)
+
+        ttk.Label(video_frame, text="Duration tolerance (± seconds):").grid(row=2, column=0, sticky=tk.W, pady=5)
+        self.duration_tolerance_var = tk.DoubleVar(value=settings.get("duration_tolerance", 5.0))
+        ttk.Spinbox(
+            video_frame,
+            from_=0.0,
+            to=30.0,
+            increment=0.5,
+            textvariable=self.duration_tolerance_var,
+            width=6,
+            format="%.1f",
+        ).grid(row=2, column=1, sticky=tk.W)
+
+        ttk.Label(video_frame, text="Start padding (seconds):").grid(row=3, column=0, sticky=tk.W, pady=5)
+        self.start_padding_var = tk.DoubleVar(value=settings.get("start_padding_seconds", 0.5))
+        ttk.Spinbox(
+            video_frame,
+            from_=0.0,
+            to=10.0,
+            increment=0.1,
+            textvariable=self.start_padding_var,
+            width=6,
+            format="%.1f",
+        ).grid(row=3, column=1, sticky=tk.W)
+
+        ttk.Label(video_frame, text="End padding (seconds):").grid(row=4, column=0, sticky=tk.W, pady=5)
+        self.end_padding_var = tk.DoubleVar(value=settings.get("end_padding_seconds", 1.0))
+        ttk.Spinbox(
+            video_frame,
+            from_=0.0,
+            to=15.0,
+            increment=0.1,
+            textvariable=self.end_padding_var,
+            width=6,
+            format="%.1f",
+        ).grid(row=4, column=1, sticky=tk.W)
+
+        # Transcript Alignment Settings
+        transcription_frame = ttk.LabelFrame(main_frame, text="Transcript Alignment", padding="10")
+        transcription_frame.pack(fill=tk.X, pady=(0, 15))
+        transcription_frame.columnconfigure(1, weight=1)
+
+        self.transcription_enabled_var = tk.BooleanVar(value=settings.get("transcription_enabled", True))
+        ttk.Checkbutton(
+            transcription_frame,
+            text="Enable transcript alignment",
+            variable=self.transcription_enabled_var,
+        ).grid(row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 5))
+
+        ttk.Label(transcription_frame, text="Min clip duration (s):").grid(row=1, column=0, sticky=tk.W, pady=5)
+        self.min_clip_duration_var = tk.DoubleVar(value=settings.get("min_clip_duration", 12.0))
+        ttk.Spinbox(
+            transcription_frame,
+            from_=5.0,
+            to=60.0,
+            increment=0.5,
+            textvariable=self.min_clip_duration_var,
+            width=6,
+            format="%.1f",
+        ).grid(row=1, column=1, sticky=tk.W)
+
+        ttk.Label(transcription_frame, text="Max clip duration (s):").grid(row=2, column=0, sticky=tk.W, pady=5)
+        self.max_clip_duration_var = tk.DoubleVar(value=settings.get("max_clip_duration", 45.0))
+        ttk.Spinbox(
+            transcription_frame,
+            from_=10.0,
+            to=90.0,
+            increment=0.5,
+            textvariable=self.max_clip_duration_var,
+            width=6,
+            format="%.1f",
+        ).grid(row=2, column=1, sticky=tk.W)
+
+        ttk.Label(transcription_frame, text="Max merge gap (s):").grid(row=3, column=0, sticky=tk.W, pady=5)
+        self.max_merge_gap_var = tk.DoubleVar(value=settings.get("max_merge_gap", 1.0))
+        ttk.Spinbox(
+            transcription_frame,
+            from_=0.0,
+            to=5.0,
+            increment=0.1,
+            textvariable=self.max_merge_gap_var,
+            width=6,
+            format="%.1f",
+        ).grid(row=3, column=1, sticky=tk.W)
+
+        ttk.Label(transcription_frame, text="Whisper model size:").grid(row=4, column=0, sticky=tk.W, pady=5)
+        self.model_size_var = tk.StringVar(value=settings.get("model_size", "base"))
+        ttk.Combobox(
+            transcription_frame,
+            textvariable=self.model_size_var,
+            values=["tiny", "base", "small", "medium", "large-v2"],
+            state="readonly",
+        ).grid(row=4, column=1, sticky=(tk.W, tk.E))
+
+        ttk.Label(transcription_frame, text="Compute type:").grid(row=5, column=0, sticky=tk.W, pady=5)
+        self.compute_type_var = tk.StringVar(value=settings.get("compute_type", "int8"))
+        ttk.Combobox(
+            transcription_frame,
+            textvariable=self.compute_type_var,
+            values=["int8", "int8_float16", "float16", "float32"],
+            state="readonly",
+        ).grid(row=5, column=1, sticky=(tk.W, tk.E))
+
+        ttk.Label(
+            transcription_frame,
+            text="Clips will automatically expand to include whole sentences when alignment is enabled.",
+            style='Info.TLabel'
+        ).grid(row=6, column=0, columnspan=2, sticky=tk.W, pady=(10, 0))
+
         # Buttons
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(fill=tk.X, pady=(15, 0))
@@ -364,36 +524,77 @@ class VideoPeakDetectorGUI:
     
     def save_advanced_settings(self, parent):
         """Save advanced settings."""
-        settings = {
-            "audio_weight": self.audio_weight.get(),
-            "visual_weight": self.visual_weight.get(),
-            "min_peak_height": self.min_peak_height.get(),
-            "max_resolution": int(self.max_resolution.get()),
-            "clip_duration": self.clip_duration.get()
-        }
-        
-        with open("gui_settings.json", "w") as f:
-            json.dump(settings, f, indent=2)
-        
-        self.log_output(" Advanced settings saved", "success")
-        parent.destroy()
+        try:
+            audio_weight = float(self.audio_weight_var.get())
+            visual_weight = float(self.visual_weight_var.get())
+            if audio_weight + visual_weight <= 0:
+                messagebox.showerror("Invalid Settings", "Audio and visual weights cannot both be zero.")
+                return
+
+            min_clip_duration = float(self.min_clip_duration_var.get())
+            max_clip_duration = float(self.max_clip_duration_var.get())
+            if min_clip_duration >= max_clip_duration:
+                messagebox.showerror("Invalid Settings", "Minimum clip duration must be less than maximum clip duration.")
+                return
+
+            duration_tolerance = float(self.duration_tolerance_var.get())
+            start_padding = float(self.start_padding_var.get())
+            end_padding = float(self.end_padding_var.get())
+
+            if duration_tolerance < 0:
+                messagebox.showerror("Invalid Settings", "Duration tolerance cannot be negative.")
+                return
+            if start_padding < 0 or end_padding < 0:
+                messagebox.showerror("Invalid Settings", "Padding seconds cannot be negative.")
+                return
+
+            settings = {
+                "audio_weight": audio_weight,
+                "visual_weight": visual_weight,
+                "min_peak_height": int(self.min_peak_height_var.get()),
+                "max_resolution": int(self.max_resolution_var.get()),
+                "clip_duration": int(self.clip_duration_var.get()),
+                "duration_tolerance": duration_tolerance,
+                "start_padding_seconds": start_padding,
+                "end_padding_seconds": end_padding,
+                "transcription_enabled": bool(self.transcription_enabled_var.get()),
+                "min_clip_duration": min_clip_duration,
+                "max_clip_duration": max_clip_duration,
+                "max_merge_gap": float(self.max_merge_gap_var.get()),
+                "model_size": self.model_size_var.get(),
+                "compute_type": self.compute_type_var.get(),
+            }
+
+            self.gui_settings.update(settings)
+            self.persist_clip_settings(settings)
+            self.save_settings()
+            self.log_output(" Advanced settings saved", "success")
+            parent.destroy()
+            self.update_ready_status()
+        except Exception as exc:
+            messagebox.showerror("Error", f"Failed to save settings: {exc}")
     
     def reset_advanced_settings(self):
         """Reset advanced settings to defaults."""
-        self.audio_weight.set(0.7)
-        self.visual_weight.set(0.3)
-        self.min_peak_height.set(70)
-        self.max_resolution.set("720")
-        self.clip_duration.set(30)
+        defaults = self.get_default_gui_settings()
+        self.audio_weight_var.set(defaults["audio_weight"])
+        self.visual_weight_var.set(defaults["visual_weight"])
+        self.min_peak_height_var.set(defaults["min_peak_height"])
+        self.max_resolution_var.set(str(defaults["max_resolution"]))
+        self.clip_duration_var.set(defaults["clip_duration"])
+        self.duration_tolerance_var.set(defaults["duration_tolerance"])
+        self.start_padding_var.set(defaults["start_padding_seconds"])
+        self.end_padding_var.set(defaults["end_padding_seconds"])
+        self.transcription_enabled_var.set(defaults["transcription_enabled"])
+        self.min_clip_duration_var.set(defaults["min_clip_duration"])
+        self.max_clip_duration_var.set(defaults["max_clip_duration"])
+        self.max_merge_gap_var.set(defaults["max_merge_gap"])
+        self.model_size_var.set(defaults["model_size"])
+        self.compute_type_var.set(defaults["compute_type"])
     
     def process_video(self):
         """Process video in a separate thread."""
-        print("DEBUG: process_video() method called")
-        import traceback
-        traceback.print_stack(limit=5)
-
         video_input = self.video_path.get().strip()
-        print(f"DEBUG: video_input = '{video_input}'")
         if not video_input:
             messagebox.showerror("Error", "Please select a video file or enter a YouTube URL")
             return
@@ -403,6 +604,9 @@ class VideoPeakDetectorGUI:
             messagebox.showerror("Error", f"Invalid input: {video_input}\nPlease enter a valid YouTube URL or select an existing video file.")
             return
         
+        # Persist the latest primary settings so they carry over to future sessions
+        self.save_primary_settings(include_log=False)
+
         if self.is_processing:
             messagebox.showwarning("Warning", "Video is already being processed")
             return
@@ -420,7 +624,6 @@ class VideoPeakDetectorGUI:
         try:
             # Double-check we have valid input (safety check)
             video_input = self.video_path.get().strip()
-            print(f"DEBUG: Processing video input: '{video_input}'")
             if not video_input:
                 self.log_output("[ERROR] No video input provided", "error")
                 return
@@ -429,11 +632,17 @@ class VideoPeakDetectorGUI:
                 self.log_output(f"[ERROR] Invalid input: {video_input}", "error")
                 return
 
+            # Refresh settings from disk in case they changed externally
+            self.load_settings()
+
             self.log_output(" Starting video processing...", "info")
+            transcript_state = "enabled" if self.is_transcription_enabled() else "disabled"
+            self.log_output(f" Transcript alignment is {transcript_state}.", "info")
             self.update_progress(0, "Initializing...")
             
             # Create detector
             self.detector = VideoPeakDetector(self.output_dir.get())
+            self.apply_gui_settings_to_detector(self.detector)
             
             # Process video
             self.update_progress(20, "Downloading/loading video...")
@@ -443,7 +652,20 @@ class VideoPeakDetectorGUI:
                 self.update_progress(100, f"Successfully created {len(clips)} clips!")
                 self.log_output(f"[OK] Processing complete! Created {len(clips)} clips:", "success")
                 for i, clip in enumerate(clips, 1):
-                    self.log_output(f"  {i}. {os.path.basename(clip)}", "success")
+                    if isinstance(clip, dict):
+                        clip_path = clip.get("path") or clip.get("filename")
+                    else:
+                        clip_path = clip
+                    clip_name = os.path.basename(clip_path) if clip_path else f"clip_{i}"
+                    self.log_output(f"  {i}. {clip_name}", "success")
+
+                    if isinstance(clip, dict):
+                        if clip.get("aligned"):
+                            self.log_output("     ↳ Transcript aligned", "info")
+                        transcript = clip.get("transcript")
+                        if transcript:
+                            preview = transcript if len(transcript) <= 150 else transcript[:147].rstrip() + "..."
+                            self.log_output(f"     ↳ \"{preview}\"", "info")
             else:
                 self.update_progress(100, "No clips were created")
                 self.log_output("[WARNING] No peak moments detected in the video", "warning")
@@ -452,6 +674,12 @@ class VideoPeakDetectorGUI:
             self.log_output(f"[ERROR] Error: {str(e)}", "error")
             self.update_progress(0, f"Error: {str(e)}")
         finally:
+            if self.detector:
+                try:
+                    self.detector.cleanup()
+                except Exception:
+                    pass
+                self.detector = None
             self.is_processing = False
             self.root.after(0, self.update_ui_processing_state)
     
@@ -471,7 +699,7 @@ class VideoPeakDetectorGUI:
         self.output_text.delete(1.0, tk.END)
         self.progress_var.set(0)
         self.progress_label.config(text="Ready to process video")
-        self.status_label.config(text="Ready")
+        self.update_ready_status()
         self.log_output(" All fields cleared", "info")
     
     def open_output_folder(self):
@@ -487,11 +715,12 @@ class VideoPeakDetectorGUI:
         if self.is_processing:
             self.process_btn.config(state='disabled')
             self.stop_btn.config(state='normal')
-            self.status_label.config(text="Processing...")
+            state = "On" if self.is_transcription_enabled() else "Off"
+            self.status_label.config(text=f"Processing... (Transcript: {state})")
         else:
             self.process_btn.config(state='normal')
             self.stop_btn.config(state='disabled')
-            self.status_label.config(text="Ready")
+            self.update_ready_status()
     
     def update_progress(self, value, text):
         """Update progress bar and label."""
@@ -508,19 +737,219 @@ class VideoPeakDetectorGUI:
         self.output_text.see(tk.END)
     
     def load_settings(self):
-        """Load saved settings."""
+        """Load saved settings from disk into memory."""
+        defaults = self.get_default_gui_settings()
+        settings = dict(defaults)
+
+        stored_data = {}
         try:
-            if os.path.exists("gui_settings.json"):
-                with open("gui_settings.json", "r") as f:
-                    settings = json.load(f)
-                
-                self.audio_weight = tk.DoubleVar(value=settings.get("audio_weight", 0.7))
-                self.visual_weight = tk.DoubleVar(value=settings.get("visual_weight", 0.3))
-                self.min_peak_height = tk.IntVar(value=settings.get("min_peak_height", 70))
-                self.max_resolution = tk.StringVar(value=str(settings.get("max_resolution", 720)))
-                self.clip_duration = tk.IntVar(value=settings.get("clip_duration", 30))
+            if self.settings_path.exists():
+                with self.settings_path.open("r", encoding="utf-8") as f:
+                    stored = json.load(f)
+                if isinstance(stored, dict):
+                    stored_data = stored
+                    for key, value in stored.items():
+                        if key in defaults:
+                            settings[key] = value
         except Exception as e:
             self.log_output(f"[WARNING] Could not load settings: {e}", "warning")
+
+        self.gui_settings = settings
+        self.apply_primary_settings_to_ui()
+        # Persist updated defaults if new keys were added
+        if self.settings_path.exists():
+            missing_keys = [key for key in defaults if key not in stored_data]
+            if missing_keys:
+                self.save_settings()
+        else:
+            self.save_settings()
+
+        self.update_ready_status()
+        return settings
+
+    def save_settings(self):
+        """Persist GUI settings to disk."""
+        try:
+            with self.settings_path.open("w", encoding="utf-8") as f:
+                json.dump(self.gui_settings, f, indent=2)
+        except Exception as e:
+            self.log_output(f"[ERROR] Failed to save settings: {e}", "error")
+
+    def is_transcription_enabled(self) -> bool:
+        """Return whether transcript alignment is enabled."""
+        return bool(self.gui_settings.get("transcription_enabled", True))
+
+    def update_ready_status(self):
+        """Refresh ready-state text to reflect transcript alignment."""
+        if not hasattr(self, "status_label"):
+            return
+        state = "On" if self.is_transcription_enabled() else "Off"
+        if not self.is_processing:
+            self.status_label.config(text=f"Ready (Transcript: {state})")
+            if hasattr(self, "progress_label"):
+                self.progress_label.config(text="Ready to process video")
+
+    def get_default_gui_settings(self) -> dict:
+        """Return default GUI-driven settings."""
+        transcription_cfg = DEFAULT_CONFIG.get("transcription", {})
+        return {
+            "max_clips": DEFAULT_CONFIG["output"].get("default_max_clips", 5),
+            "output_dir": DEFAULT_CONFIG["output"].get("default_output_dir", "output_clips"),
+            "audio_weight": DEFAULT_CONFIG["peak_detection"].get("audio_weight", 0.7),
+            "visual_weight": DEFAULT_CONFIG["peak_detection"].get("visual_weight", 0.3),
+            "min_peak_height": DEFAULT_CONFIG["peak_detection"].get("min_peak_height_percentile", 50),
+            "max_resolution": DEFAULT_CONFIG["video_processing"].get("max_resolution", 720),
+            "clip_duration": DEFAULT_CONFIG["clip_creation"].get("clip_duration", 30),
+            "duration_tolerance": DEFAULT_CONFIG["clip_creation"].get("duration_tolerance", 5.0),
+            "start_padding_seconds": DEFAULT_CONFIG["clip_creation"].get("start_padding_seconds", 0.5),
+            "end_padding_seconds": DEFAULT_CONFIG["clip_creation"].get("end_padding_seconds", 1.0),
+            "transcription_enabled": transcription_cfg.get("enabled", True),
+            "min_clip_duration": transcription_cfg.get("min_clip_duration", 12.0),
+            "max_clip_duration": transcription_cfg.get("max_clip_duration", 45.0),
+            "max_merge_gap": transcription_cfg.get("max_merge_gap", 1.0),
+            "model_size": transcription_cfg.get("model_size", "base"),
+            "compute_type": transcription_cfg.get("compute_type", "int8"),
+        }
+
+    def apply_gui_settings_to_detector(self, detector: VideoPeakDetector):
+        """Apply user-configured settings to the detector instance."""
+        settings = self.gui_settings or self.get_default_gui_settings()
+
+        peak_cfg = detector.config.setdefault("peak_detection", {})
+        audio_weight = float(settings.get("audio_weight", peak_cfg.get("audio_weight", 0.7)))
+        visual_weight = float(settings.get("visual_weight", peak_cfg.get("visual_weight", 0.3)))
+        audio_weight = max(0.0, min(1.0, audio_weight))
+        visual_weight = max(0.0, min(1.0, visual_weight))
+        peak_cfg["audio_weight"] = audio_weight
+        peak_cfg["visual_weight"] = visual_weight
+        peak_cfg["min_peak_height_percentile"] = int(settings.get("min_peak_height", peak_cfg.get("min_peak_height_percentile", 50)))
+        
+        video_cfg = detector.config.setdefault("video_processing", {})
+        video_cfg["max_resolution"] = int(settings.get("max_resolution", video_cfg.get("max_resolution", 720)))
+
+        clip_cfg = detector.config.setdefault("clip_creation", {})
+        clip_cfg["clip_duration"] = int(settings.get("clip_duration", clip_cfg.get("clip_duration", 30)))
+        clip_cfg["duration_tolerance"] = max(0.0, float(settings.get("duration_tolerance", clip_cfg.get("duration_tolerance", 5.0))))
+        clip_cfg["start_padding_seconds"] = max(0.0, float(settings.get("start_padding_seconds", clip_cfg.get("start_padding_seconds", 0.0))))
+        clip_cfg["end_padding_seconds"] = max(0.0, float(settings.get("end_padding_seconds", clip_cfg.get("end_padding_seconds", 0.0))))
+
+        transcription_cfg = detector.config.setdefault("transcription", {})
+        transcription_cfg["enabled"] = bool(settings.get("transcription_enabled", transcription_cfg.get("enabled", True)))
+        min_clip_dur = float(settings.get("min_clip_duration", transcription_cfg.get("min_clip_duration", 12.0)))
+        max_clip_dur = float(settings.get("max_clip_duration", transcription_cfg.get("max_clip_duration", 45.0)))
+        max_merge_gap = float(settings.get("max_merge_gap", transcription_cfg.get("max_merge_gap", 1.0)))
+
+        min_clip_dur = max(5.0, min_clip_dur)
+        max_clip_dur = max(min_clip_dur + 0.5, max_clip_dur)
+        max_merge_gap = max(0.0, max_merge_gap)
+
+        transcription_cfg["min_clip_duration"] = min_clip_dur
+        transcription_cfg["max_clip_duration"] = max_clip_dur
+        transcription_cfg["max_merge_gap"] = max_merge_gap
+        transcription_cfg["model_size"] = settings.get("model_size", transcription_cfg.get("model_size", "base"))
+        transcription_cfg["compute_type"] = settings.get("compute_type", transcription_cfg.get("compute_type", "int8"))
+        transcription_cfg.setdefault("device", "auto")
+        transcription_cfg.setdefault("beam_size", DEFAULT_CONFIG["transcription"].get("beam_size", 1))
+        transcription_cfg.setdefault("temperature", DEFAULT_CONFIG["transcription"].get("temperature", 0.0))
+
+        detector._whisper_model = None
+        detector._update_clip_preferences()
+
+    def persist_clip_settings(self, settings: dict) -> None:
+        """Persist relevant settings to config.json for CLI usage."""
+
+        config_path = Path("config.json")
+        try:
+            if config_path.exists():
+                with config_path.open("r", encoding="utf-8") as f:
+                    config_data = json.load(f)
+            else:
+                config_data = {}
+        except Exception as exc:
+            self.log_output(f"[WARNING] Could not load config.json: {exc}", "warning")
+            config_data = {}
+
+        peak_cfg = config_data.setdefault("peak_detection", {})
+        peak_cfg.update(
+            {
+                "audio_weight": float(settings.get("audio_weight", peak_cfg.get("audio_weight", DEFAULT_CONFIG["peak_detection"].get("audio_weight", 0.7)))),
+                "visual_weight": float(settings.get("visual_weight", peak_cfg.get("visual_weight", DEFAULT_CONFIG["peak_detection"].get("visual_weight", 0.3)))),
+                "min_peak_height_percentile": int(settings.get("min_peak_height", peak_cfg.get("min_peak_height_percentile", DEFAULT_CONFIG["peak_detection"].get("min_peak_height_percentile", 50)))),
+            }
+        )
+
+        video_cfg = config_data.setdefault("video_processing", {})
+        video_cfg.update(
+            {
+                "max_resolution": int(settings.get("max_resolution", video_cfg.get("max_resolution", DEFAULT_CONFIG["video_processing"].get("max_resolution", 720)))),
+            }
+        )
+
+        clip_cfg = config_data.setdefault("clip_creation", {})
+        clip_cfg.update(
+            {
+                "clip_duration": int(settings.get("clip_duration", clip_cfg.get("clip_duration", 30))),
+                "duration_tolerance": float(settings.get("duration_tolerance", clip_cfg.get("duration_tolerance", 5.0))),
+                "start_padding_seconds": float(settings.get("start_padding_seconds", clip_cfg.get("start_padding_seconds", 0.5))),
+                "end_padding_seconds": float(settings.get("end_padding_seconds", clip_cfg.get("end_padding_seconds", 1.0))),
+            }
+        )
+
+        transcription_cfg = config_data.setdefault("transcription", {})
+        transcription_cfg.update(
+            {
+                "min_clip_duration": float(settings.get("min_clip_duration", transcription_cfg.get("min_clip_duration", 12.0))),
+                "max_clip_duration": float(settings.get("max_clip_duration", transcription_cfg.get("max_clip_duration", 45.0))),
+                "max_merge_gap": float(settings.get("max_merge_gap", transcription_cfg.get("max_merge_gap", 1.0))),
+            }
+        )
+
+        try:
+            with config_path.open("w", encoding="utf-8") as f:
+                json.dump(config_data, f, indent=2)
+        except Exception as exc:
+            self.log_output(f"[WARNING] Could not update config.json: {exc}", "warning")
+
+    def save_primary_settings(self, include_log: bool = True) -> None:
+        """Persist primary settings from the main screen."""
+
+        try:
+            max_clips_value = int(self.max_clips.get())
+        except (TypeError, ValueError):
+            max_clips_value = self.get_default_gui_settings().get("max_clips", 5)
+
+        max_clips_value = max(1, min(20, max_clips_value))
+
+        output_dir_value = self.output_dir.get().strip() or self.get_default_gui_settings().get("output_dir", "output_clips")
+
+        self.max_clips.set(max_clips_value)
+        self.output_dir.set(output_dir_value)
+
+        self.gui_settings["max_clips"] = max_clips_value
+        self.gui_settings["output_dir"] = output_dir_value
+
+        self.save_settings()
+
+        if include_log:
+            self.log_output(" Primary settings saved", "success")
+
+        self.update_ready_status()
+
+    def apply_primary_settings_to_ui(self) -> None:
+        """Apply stored primary settings to main controls."""
+
+        stored_max = self.gui_settings.get("max_clips")
+        if stored_max is not None:
+            try:
+                stored_max = int(stored_max)
+                stored_max = max(1, min(20, stored_max))
+                self.max_clips.set(stored_max)
+            except (TypeError, ValueError):
+                pass
+
+        stored_output = self.gui_settings.get("output_dir")
+        if stored_output:
+            self.output_dir.set(str(stored_output))
     
     def on_closing(self):
         """Handle window closing."""
